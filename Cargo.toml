@@ -1,11 +1,12 @@
 [package]
 name = "effortless-lsp"
-version = "0.1.0-alpha.1"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.100"
 description = "Language-neutral JSON-RPC primitives for language-server tooling"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/EffortlessMetrics/effortless-lsp"
+documentation = "https://docs.rs/effortless-lsp"
 readme = "README.md"
 include = ["src/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "PROVENANCE.md", "LICENSE-MIT", "LICENSE-APACHE"]
 

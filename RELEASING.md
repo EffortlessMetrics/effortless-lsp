@@ -11,8 +11,11 @@ The **CI and crate release** workflow runs on pull requests and main. It pins Ru
 1.100.0, checks formatting and linting, runs the contract tests and doctest, and
 performs `cargo publish --dry-run`. It then tests and documents the actual archive
 outside the checkout and runs an outside consumer against that unpacked package.
+An explicit `cargo package` retains the archive; modern Cargo does not retain
+the publication dry run's intermediate tarball at the final package path.
 The run retains a `package-<commit>` artifact with the `.crate`, SHA-256, and
-toolchain/source provenance.
+toolchain/source provenance. A fresh runner independently reproduces these bytes
+on pull requests and main, without publishing credentials.
 
 After the pull request is merged, open
 [the workflow](https://github.com/EffortlessMetrics/effortless-lsp/actions/workflows/release.yml),
@@ -31,20 +34,23 @@ repository Actions secret `CARGO_REGISTRY_TOKEN` in
 [Actions secrets](https://github.com/EffortlessMetrics/effortless-lsp/settings/secrets/actions).
 Do not put the token in source, an issue, workflow input, or logs.
 
-Dispatch the same workflow on the reviewed main SHA with `publish` true. The
+Dispatch the same workflow on the reviewed main SHA with `publish` true and set
+`expected_owner` to the intended crates.io owner login (default `EffortlessSteven`). The
 fresh release runner checks that the regenerated archive matches the qualified
 bytes before the token is made available. Only `cargo publish --locked
 --no-verify --package effortless-lsp --registry crates-io` receives the token.
 Here `--no-verify` prevents building dependency or package code with credentials;
 the preceding credential-free job already performed real package verification.
-Cargo repackages during publication, so the workflow checks its output again and
-compares the downloaded raw registry archive and sparse-index checksum against
-the qualified SHA-256.
+Cargo repackages during publication; its temporary tarball is not the final
+`cargo package` file. The workflow verifies the actual uploaded bytes by comparing
+the downloaded raw registry archive and sparse-index checksum against the
+qualified SHA-256.
 
 After an attempted upload, the registry check also runs if Cargo times out waiting
 for the index. Inspect that result before retrying. A rerun skips uploading an
-already-published version only when its bytes match. A different checksum fails.
-The workflow records actual owners and runs a fresh consumer resolving
+already-published version only when its bytes match and the intended account is
+an owner. A different checksum or owner fails. The workflow records actual
+owners and runs a fresh consumer resolving
 `effortless-lsp = "=0.0.1"` from crates.io, without a path or Git override.
 
 Record the successful run, source SHA, checksum, owner identity, and

@@ -12,6 +12,8 @@ import urllib.request
 proof = Path(sys.argv[1])
 optional = "--if-present" in sys.argv[2:]
 expected = (proof / "SHA256SUMS").read_text().split()[0]
+expected_owner = os.environ["EXPECTED_OWNER"].strip()
+assert expected_owner, "Provide the intended crates.io owner login"
 base = "https://crates.io/api/v1/crates/effortless-lsp"
 
 
@@ -32,7 +34,9 @@ for attempt in range(12):
         entry = next(item for item in entries if item["vers"] == "0.0.1")
         assert entry["cksum"] == expected and not entry["yanked"]
         owners = json.loads(get(base + "/owners"))["users"]
-        assert owners, "Registry returned no crate owners"
+        assert any(owner["login"].casefold() == expected_owner.casefold() for owner in owners), (
+            f"Expected owner {expected_owner!r} is absent from registry owners"
+        )
         break
     except urllib.error.HTTPError as error:
         if optional and error.code == 404 and error.url == base + "/0.0.1":
@@ -49,6 +53,7 @@ for attempt in range(12):
 evidence = {
     "crate": "effortless-lsp", "version": "0.0.1", "sha256": expected,
     "source": os.environ["GITHUB_SHA"],
+    "expected_owner": expected_owner,
     "owners": [{"login": owner["login"], "kind": owner.get("kind")} for owner in owners],
     "created_at": release["created_at"],
 }

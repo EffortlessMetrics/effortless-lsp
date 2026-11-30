@@ -8,6 +8,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets
 cargo test --locked --doc
 cargo publish --locked --dry-run --package effortless-lsp --registry crates-io
+# Modern Cargo treats publish's tarball as intermediate; package retains it.
+cargo package --locked --package effortless-lsp
 
 scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/effortless-package.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT

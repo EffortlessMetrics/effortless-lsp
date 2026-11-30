@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  create:
   workflow_dispatch:
     inputs:
       expected_sha:
@@ -27,11 +28,13 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: 1.100.0
-  EXPECTED_OWNER: ${{ inputs.expected_owner }}
+  EXPECTED_OWNER: ${{ inputs.expected_owner || 'EffortlessSteven' }}
+  PUBLISH_REQUESTED: ${{ github.repository == 'EffortlessMetrics/effortless-lsp' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'create' && github.event.ref_type == 'branch' && github.event.ref == 'publish/0.0.1')) }}
 
 jobs:
   qualify:
     name: Qualify source and archive
+    if: github.event_name != 'create' || (github.repository == 'EffortlessMetrics/effortless-lsp' && github.event.ref_type == 'branch' && github.event.ref == 'publish/0.0.1')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -45,6 +48,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Require publication source to be current main
+        if: env.PUBLISH_REQUESTED == 'true'
+        run: |
+          main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$main_sha"
+          test "$GITHUB_SHA" = "$main_sha"
       - name: Install pinned Rust
         run: |
           echo "CARGO_HOME=$RUNNER_TEMP/cargo-home" >> "$GITHUB_ENV"
@@ -64,7 +73,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
-      group: crate-${{ github.event_name }}-${{ github.ref }}
+      group: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'create') && 'publish-effortless-lsp' || format('reproduce-{0}', github.ref) }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -89,13 +98,18 @@ jobs:
           cargo package --locked --no-verify --package effortless-lsp
           cmp "$RUNNER_TEMP/qualified/effortless-lsp-0.0.1.crate" target/package/effortless-lsp-0.0.1.crate
           test -z "$(git status --porcelain)"
+          if [ "$PUBLISH_REQUESTED" = true ]; then
+            main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+            test -n "$main_sha"
+            test "$GITHUB_SHA" = "$main_sha"
+          fi
       - name: Check whether these exact bytes are already published
         id: existing
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: env.PUBLISH_REQUESTED == 'true'
         run: python3 .github/scripts/verify_registry.py "$RUNNER_TEMP/qualified" --if-present
       - name: Publish the qualified crate
         id: upload
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.existing.outputs.published != 'true'
+        if: env.PUBLISH_REQUESTED == 'true' && steps.existing.outputs.published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
@@ -107,13 +121,13 @@ jobs:
           cargo publish --locked --no-verify --package effortless-lsp --registry crates-io
       - name: Verify registry bytes, index, and owners even after an upload timeout
         id: registry
-        if: ${{ !cancelled() && inputs.publish && (steps.upload.outputs.attempted == 'true' || steps.existing.outputs.published == 'true') }}
+        if: ${{ !cancelled() && env.PUBLISH_REQUESTED == 'true' && (steps.upload.outputs.attempted == 'true' || steps.existing.outputs.published == 'true') }}
         run: python3 .github/scripts/verify_registry.py "$RUNNER_TEMP/qualified"
       - name: Run registry-only consumer
-        if: ${{ !cancelled() && inputs.publish && steps.registry.outcome == 'success' }}
+        if: ${{ !cancelled() && env.PUBLISH_REQUESTED == 'true' && steps.registry.outcome == 'success' }}
         run: python3 .github/scripts/consumer.py registry
       - name: Record rehearsal
-        if: ${{ success() && (github.event_name != 'workflow_dispatch' || !inputs.publish) }}
+        if: ${{ success() && env.PUBLISH_REQUESTED != 'true' }}
         run: |
           echo '## Publication rehearsal passed' >> "$GITHUB_STEP_SUMMARY"
           echo 'The fresh runner reproduced the qualified archive. No upload was requested.' >> "$GITHUB_STEP_SUMMARY"

@@ -36,7 +36,15 @@ Do not put the token in source, an issue, workflow input, or logs.
 
 Dispatch the same workflow on the reviewed main SHA with `publish` true and set
 `expected_owner` to the intended crates.io owner login (default `EffortlessSteven`). The
-fresh release runner checks that the regenerated archive matches the qualified
+same publication can be requested through GitHub's ref-creation API by creating
+the dedicated branch `publish/0.0.1` at the exact reviewed `main` commit. That
+route uses `EffortlessSteven` as the expected owner and is useful for clients
+that support creating branches but not workflow dispatch. Creating the branch
+is an explicit publication request; ordinary branches, PRs, and main pushes do
+not request publication. Both routes reject a source SHA that differs from
+current `main`, and their publishing jobs share one concurrency group.
+
+The fresh release runner checks that the regenerated archive matches the qualified
 bytes before the token is made available. Only `cargo publish --locked
 --no-verify --package effortless-lsp --registry crates-io` receives the token.
 Here `--no-verify` prevents building dependency or package code with credentials;
